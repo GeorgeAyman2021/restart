@@ -54,6 +54,8 @@ button{font-family:inherit;cursor:pointer;border:0;color:inherit}
 .top .sp{flex:1}
 .ibtn{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.22);backdrop-filter:blur(6px);color:#fff;height:42px;min-width:42px;padding:0 12px;border-radius:999px;font-weight:800;font-size:14px;display:grid;place-items:center}
 .ibtn:active{transform:scale(.92)}
+.ibtn.hint{animation:pulseBtn 1.4s ease-in-out infinite;border-color:var(--gold)}
+@keyframes pulseBtn{50%{box-shadow:0 0 0 6px rgba(246,196,83,.35)}}
 @keyframes dropIn{from{transform:translateY(-40px);opacity:0}to{transform:none;opacity:1}}
 
 .screen{display:none;flex:1;flex-direction:column}
@@ -316,7 +318,7 @@ h1 .hl{color:var(--gold)}
   <header class="top">
     <div class="logos"><img class="lg-sp" alt="St. Paul Coptic Service"><span class="sep"></span><img class="lg-rs" alt="Restart"></div>
     <span class="sp"></span>
-    <button class="ibtn" data-act="sound" id="soundBtn" aria-label="Sound">🔊</button>
+    <button class="ibtn hint" data-act="sound" id="soundBtn" aria-label="Sound">🔊</button>
     <button class="ibtn" data-act="lang" id="langBtn">عربي</button>
   </header>
 
@@ -1004,6 +1006,7 @@ const Sound = (() => {
     master = ctx.createGain(); master.gain.value = muted ? 0 : 1; master.connect(ctx.destination);
     sfx = ctx.createGain(); sfx.gain.value = .55; sfx.connect(master);
     mus = ctx.createGain(); mus.gain.value = .13; mus.connect(master);
+    try { const b = ctx.createBuffer(1, 1, 22050), src = ctx.createBufferSource(); src.buffer = b; src.connect(ctx.destination); src.start(0); } catch(e){}
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 1, ctx.sampleRate);
     const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random()*2-1;
     return true;
@@ -1124,6 +1127,7 @@ const Sound = (() => {
       };
       tick();
     },
+    running(){ return !!ctx && ctx.state === "running"; },
     pauseCtx(){ if (ctx && ctx.state === "running") ctx.suspend(); },
     resumeCtx(){ if (ctx && ctx.state === "suspended") ctx.resume(); }
   };
@@ -1602,7 +1606,20 @@ function openTopic(k){
 function setSoundBtn(){ $("soundBtn").textContent = Sound.muted ? "🔇" : "🔊"; }
 
 /* ================= EVENTS ================= */
-document.addEventListener("pointerdown", () => Sound.init(), { once: true });
+/* Browsers never allow sound before the visitor's first tap, so the music starts on the very first
+   touch/click/key anywhere on the page (e.g. tapping the name box), not only on the Start button. */
+let justUnlocked = false;
+function unlockAudio(){
+  const was = Sound.running();
+  if (!Sound.init()) return;
+  if (!was){ justUnlocked = true; setTimeout(() => justUnlocked = false, 0); }
+  Sound.resumeCtx(); Sound.music();
+  if (Sound.running()){
+    ["touchend","click","keydown"].forEach(ev => document.removeEventListener(ev, unlockAudio, true));
+    $("soundBtn").classList.remove("hint");
+  }
+}
+["touchend","click","keydown"].forEach(ev => document.addEventListener(ev, unlockAudio, true));
 document.addEventListener("click", e => {
   const o = e.target.closest(".opt"); if (o) { pick(+o.dataset.opt, e); return; }
   const d = e.target.closest(".day");
@@ -1614,7 +1631,7 @@ document.addEventListener("click", e => {
   const a = e.target.closest("[data-act]"); if (!a) return;
   const act = a.dataset.act;
   if (act === "lang"){ Sound.init(); Sound.tap(); lang = lang === "ar" ? "en" : "ar"; try{localStorage.setItem("rs_lang",lang);}catch(_){} cardUrl = null; cardBlob = null; applyLang(); }
-  else if (act === "sound"){ const m = Sound.toggle(); setSoundBtn(); toast(m ? t("soundOff") : t("soundOn")); }
+  else if (act === "sound"){ if (justUnlocked && !Sound.muted){ toast(t("soundOn")); return; } const m = Sound.toggle(); setSoundBtn(); toast(m ? t("soundOff") : t("soundOn")); }
   else if (act === "start") start();
   else if (act === "back") back();
   else if (act === "next") go(1);
