@@ -83,7 +83,7 @@ h1 .hl{color:var(--gold)}
 .field:focus{border-color:var(--gold);box-shadow:0 0 0 5px rgba(244,194,13,.25)}
 .field.shake{animation:shake .45s}
 @keyframes shake{20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}
-.power{margin:14px auto 2px;width:128px;height:128px;border-radius:50%;position:relative;display:grid;place-items:center;
+.power{margin:22px auto 2px;width:128px;height:128px;border-radius:50%;position:relative;display:grid;place-items:center;
   background:radial-gradient(circle at 35% 30%,#5fdcff,var(--cyan) 45%,var(--cyan2));
   box-shadow:0 0 0 8px rgba(0,187,240,.15),0 14px 40px rgba(0,187,240,.55),inset 0 -8px 16px rgba(0,0,0,.18);transition:transform .15s}
 .power:active{transform:scale(.92)}
@@ -333,7 +333,6 @@ h1 .hl{color:var(--gold)}
       </div>
       <p class="sub" data-i18n="sub"></p>
       <input class="field" id="name" maxlength="24" autocomplete="given-name" enterkeyhint="go">
-      <p class="note" data-i18n="nameNote"></p>
       <div>
         <button class="power" data-act="start" aria-label="Start">
           <span class="hat" aria-hidden="true">🎅</span>
@@ -998,7 +997,26 @@ const Sound = (() => {
   let ctx = null, master, sfx, mus, noiseBuf, musicOn = false, loopTimer = null;
   let muted = false;
   try { muted = localStorage.getItem("rs_muted") === "1"; } catch(e){}
+  /* iPhone: Web Audio is silenced by the ring/silent switch unless the page also plays a real <audio> element
+     (that moves Safari into "playback" mode, like a music app). We loop an inaudible clip for that. */
+  let keepAlive = null;
+  function iosPlayback(){
+    try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch(e){}
+    try {
+      if (!keepAlive){
+        const sr = 8000, n = sr, buf = new ArrayBuffer(44 + n*2), v = new DataView(buf);
+        const w = (o, str) => { for (let i = 0; i < str.length; i++) v.setUint8(o+i, str.charCodeAt(i)); };
+        w(0,"RIFF"); v.setUint32(4,36+n*2,true); w(8,"WAVE"); w(12,"fmt "); v.setUint32(16,16,true); v.setUint16(20,1,true); v.setUint16(22,1,true);
+        v.setUint32(24,sr,true); v.setUint32(28,sr*2,true); v.setUint16(32,2,true); v.setUint16(34,16,true); w(36,"data"); v.setUint32(40,n*2,true);
+        keepAlive = document.createElement("audio");
+        keepAlive.src = URL.createObjectURL(new Blob([buf], { type: "audio/wav" }));
+        keepAlive.loop = true; keepAlive.setAttribute("playsinline", ""); keepAlive.setAttribute("x-webkit-airplay", "deny"); keepAlive.preload = "auto";
+      }
+      const pr = keepAlive.play(); if (pr && pr.catch) pr.catch(() => {});
+    } catch(e){}
+  }
   function init(){
+    if (!muted) iosPlayback();
     if (ctx) { if (ctx.state === "suspended") ctx.resume(); return true; }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return false;
@@ -1033,6 +1051,7 @@ const Sound = (() => {
     toggle(){
       muted = !muted; try { localStorage.setItem("rs_muted", muted ? "1" : "0"); } catch(e){}
       if (ctx) master.gain.setTargetAtTime(muted ? 0 : 1, now(), .05);
+      if (muted && keepAlive) { try { keepAlive.pause(); } catch(e){} }
       if (!muted) { init(); api.music(); }
       return muted;
     },
