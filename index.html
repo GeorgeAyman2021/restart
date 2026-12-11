@@ -308,6 +308,28 @@ h1 .hl{color:var(--gold)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
 /* ===== v3 additions ===== */
+/* --- no-scroll layout: every screen fits one phone screen --- */
+#s-scan.done .radar{display:none}
+#s-scan.done #scanTitle{font-size:19px}
+#s-scan.done .scanline{padding:10px 12px}
+#s-scan.done .meters{display:grid;grid-template-columns:repeat(4,1fr);gap:8px 6px}
+#s-scan.done .meter{display:flex;flex-direction:column;align-items:center;gap:3px}
+#s-scan.done .meter .lb span:first-child,#s-scan.done .meter .st{display:none}
+#s-scan.done .meter .lb{width:100%}
+#s-scan.done .meter .tr{height:7px}
+#s-scan.done .meter .e{font-size:22px}
+#s-scan .disc{font-size:10.5px}
+#s-scan.done .bugcard{padding:11px 12px}
+#s-update .upd-head{padding:10px 14px}
+#s-update .card{padding:12px 14px}
+#s-update .stp{font-size:14.5px;line-height:1.55}
+#s-update .versebox{padding:11px 14px}
+#s-update .whycard{padding:9px 12px}
+#s-vision .tree{font-size:40px}
+#s-vision .vis textarea{min-height:0;height:84px;resize:none}
+#s-card .cardprev img{width:auto;height:min(44dvh,360px);max-width:72%}
+#s-final .relogo{width:130px;height:130px}
+#s-final .pillar{padding:9px 12px}
 .modal.loading #cardImg{min-height:300px;background:rgba(255,255,255,.08);border-radius:18px}
 .modal.loading .btn,.modal.loading .hint{visibility:hidden}
 .modal.loading .mbox::before{content:"⏳";display:block;text-align:center;font-size:40px;animation:float 1s ease-in-out infinite}
@@ -1359,10 +1381,30 @@ const vib = ms => { if (navigator.vibrate) { try { navigator.vibrate(ms); } catc
 const pickOne = a => a[Math.floor(Math.random() * a.length)];
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let current = "s-welcome";
+/* Fit the active screen into one phone screen: if it is still taller than the viewport,
+   zoom it down (never below 70%) so nobody has to discover a scroll. */
+function fitScreen(){
+  const el = document.querySelector(".screen.active"); if (!el) return;
+  const ae = document.activeElement; if (ae && /TEXTAREA|INPUT/.test(ae.tagName)) return;
+  if (document.querySelector("#msgbox.show")) { el.style.zoom = ""; return; }
+  el.style.zoom = "";
+  for (let i = 0; i < 3; i++){
+    const over = document.documentElement.scrollHeight - innerHeight;
+    if (over <= 1) break;
+    const h = el.getBoundingClientRect().height * (parseFloat(el.style.zoom) || 1);
+    const z = Math.max(.7, ((parseFloat(el.style.zoom) || 1) * (h - over - 2)) / h);
+    el.style.zoom = z.toFixed(3);
+    if (z <= .7) break;
+  }
+}
+let fitT;
+function fitSoon(){ clearTimeout(fitT); requestAnimationFrame(fitScreen); fitT = setTimeout(fitScreen, 700); }
+addEventListener("resize", fitSoon);
+if (document.fonts) document.fonts.ready.then(fitSoon);
 function show(id){
   current = id;
   document.querySelectorAll(".screen").forEach(s => s.classList.toggle("active", s.id === id));
-  window.scrollTo(0,0);
+  window.scrollTo(0,0); fitSoon();
 }
 let toastT;
 function toast(msg){ const el = $("toast"); el.textContent = msg; el.classList.add("show"); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove("show"), 2000); }
@@ -1539,11 +1581,11 @@ function renderScan(instant){
     const tp = TOP[x.id], qi = st.session.findIndex(q => q.id === x.id), item = tp.items[st.session[qi].k];
     return `<button class="bugcard" data-fix="${x.id}"><span class="be" style="background:linear-gradient(135deg,${tp.color},${tp.color2})">${tp.emoji}</span>
       <span style="flex:1"><b>${esc(tp.bug[lang])}</b><small>${item.e} ${esc(item[lang])}</small></span><span class="go">${esc(t("fix"))}</span></button>`; }).join("");
-  if (instant){ requestAnimationFrame(fill); $("alert").classList.add("show"); $("radar").classList.add("done"); return; }
-  $("alert").classList.remove("show"); $("radar").classList.remove("done");
+  if (instant){ requestAnimationFrame(fill); $("alert").classList.add("show"); $("radar").classList.add("done"); $("s-scan").classList.add("done"); fitSoon(); return; }
+  $("alert").classList.remove("show"); $("radar").classList.remove("done"); $("s-scan").classList.remove("done");
   Sound.loading();
   requestAnimationFrame(fill);
-  setTimeout(() => { $("scanTitle").textContent = t("scanned"); $("alert").classList.add("show"); $("radar").classList.add("done"); Sound.error(); setTimeout(() => Sound.cheer(), 250); vib([30,40,30]); }, 150 + IDS.length*120 + 300);
+  setTimeout(() => { $("scanTitle").textContent = t("scanned"); $("alert").classList.add("show"); $("radar").classList.add("done"); $("s-scan").classList.add("done"); fitSoon(); Sound.error(); setTimeout(() => Sound.cheer(), 250); vib([30,40,30]); }, 150 + IDS.length*120 + 300);
 }
 
 /* ================= UPDATE ================= */
@@ -1693,8 +1735,8 @@ function fillV2(){ $("v2name").textContent = st.name + " 2.0"; $("v2badge").text
 
 /* ================= VISION 2027 ================= */
 function renderVision(){
-  const ideas = [TOP[st.chosen].vision[lang]].concat(IDS.filter(i => i !== st.chosen).sort(() => Math.random() - .5).slice(0,4).map(i => TOP[i].vision[lang]));
-  $("s-vision").innerHTML = `<div class="enter" style="display:flex;flex-direction:column;gap:12px">
+  const ideas = [TOP[st.chosen].vision[lang]].concat(IDS.filter(i => i !== st.chosen).sort(() => Math.random() - .5).slice(0,2).map(i => TOP[i].vision[lang]));
+  $("s-vision").innerHTML = `<div class="enter" style="display:flex;flex-direction:column;gap:10px">
     <div class="tree">🎄</div>
     <h2 class="ttl display">${esc(t("visT"))}</h2>
     <p class="lead">${esc(t("visS")(st.name))}</p>
@@ -1791,25 +1833,31 @@ function ensureCard(){
 }
 const IS_IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 function renderCard(){
-  const s = st.stats; let top = "";
-  if (s && s.chosen){ const k = Object.keys(s.chosen).sort((a,b) => s.chosen[b] - s.chosen[a])[0]; if (k && TOP[k] && s.chosen[k] > 0) top = TOP[k].emoji + " " + TOP[k].name[lang]; }
-  $("s-card").innerHTML = `<div class="enter" style="display:flex;flex-direction:column;gap:14px">
+  $("s-card").innerHTML = `<div class="enter" style="display:flex;flex-direction:column;gap:12px">
     <div><h2 class="ttl display">${esc(t("cardT"))}</h2><p class="lead">${esc(t("cardS"))}</p></div>
     <div class="cardprev persp" data-act="card"><img id="cardPrev" class="tilt" data-tilt alt=""></div>
     <button class="btn btn-gold" data-act="card">📸 ${esc(t("saveCard"))}</button>
-    <div class="card booth"><p>${esc(t("booth"))}</p></div>
-    <h2 class="ttl display sm" style="margin-top:8px">${esc(t("finT"))}</h2>
+    <button class="btn btn-ghost" data-act="toFinal">${esc(t("next"))}</button>
+  </div>`;
+  ensureCard(); fitSoon();
+  setTimeout(() => confetti("#F6C453", 90), 300);
+}
+function renderFinal(){
+  const s = st.stats; let top = "";
+  if (s && s.chosen){ const k = Object.keys(s.chosen).sort((a,b) => s.chosen[b] - s.chosen[a])[0]; if (k && TOP[k] && s.chosen[k] > 0) top = TOP[k].emoji + " " + TOP[k].name[lang]; }
+  $("s-final").innerHTML = `<div class="enter" style="display:flex;flex-direction:column;gap:11px">
+    <div class="card booth" style="padding:10px 12px"><p>${esc(t("booth"))}</p></div>
+    <h2 class="ttl display sm">${esc(t("finT"))}</h2>
     <div class="pill3 pillars">${t("pillars").map((x,i) => `<div class="pillar"><div class="n">${i+1}</div><div><b>${esc(x[0])}</b><span>${esc(x[1])}</span></div></div>`).join("")}</div>
     ${s ? `<p class="statline">${t("statLine")(Math.max(1, s.total), esc(top))}</p>` : ""}
     ${HAS_SHEET ? `<button class="btn btn-ghost" data-act="openMsg" id="openMsg">${esc(t("msgOpen"))}</button>
     <div class="card msgbox" id="msgbox">${st.msgSent ? `<div class="sentok">✅ ${esc(t("msgOk"))}</div>` : `<textarea id="msgText" maxlength="1000" placeholder="${esc(t("msgPh"))}"></textarea><button class="btn btn-gold" data-act="sendMsg" id="sendMsg">${esc(t("msgSend"))}</button>`}</div>` : ""}
-    <div class="final" style="display:flex;flex-direction:column;gap:10px;margin-top:6px;align-items:center">
+    <div class="final" style="display:flex;flex-direction:column;gap:8px;align-items:center">
       <button class="relogo" data-act="again" aria-label="Restart"><img src="${IMG.restart}" alt="Restart"></button>
       <div class="tapme">👆 ${esc(t("again"))}</div>
-      <div class="foot">${esc(t("merry"))}<br>Restart · St. Paul Coptic Service · Of All Nations</div>
+      <div class="foot">${esc(t("merry"))} · Restart · St. Paul · Of All Nations</div>
     </div></div>`;
-  ensureCard();
-  setTimeout(() => confetti("#F6C453", 90), 300);
+  fitSoon();
 }
 function cardFile(){ return new File([cardBlob], `restart-2.0-${st.chosen}.jpg`, { type: "image/jpeg" }); }
 async function openCard(){
@@ -1834,7 +1882,6 @@ async function shareImg(){
 function pageUrl(){ return location.href.split("#")[0].split("?")[0]; }
 
 /* ================= FINAL ================= */
-function renderFinal(){ show("s-card"); renderCard(); }
 async function sendMsg(){
   const ta = $("msgText"), btn = $("sendMsg"); const m = (ta.value || "").trim();
   if (!m){ Sound.error(); toast(t("msgEmpty")); ta.focus(); return; }
@@ -1905,7 +1952,7 @@ document.addEventListener("click", e => {
   else if (act === "shareImg") shareImg();
   else if (act === "closeModal"){ Sound.tap(); $("modal").classList.remove("open"); }
   else if (act === "toFinal"){ Sound.whoosh(); show("s-final"); renderFinal(); }
-  else if (act === "openMsg"){ Sound.pop(); $("msgbox").classList.add("show"); a.style.display = "none"; const ta = $("msgText"); if (ta) ta.focus(); }
+  else if (act === "openMsg"){ Sound.pop(); $("msgbox").classList.add("show"); a.style.display = "none"; fitSoon(); const ta = $("msgText"); if (ta) ta.focus(); }
   else if (act === "sendMsg") sendMsg();
   else if (act === "again") again();
 });
